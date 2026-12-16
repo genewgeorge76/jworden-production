@@ -8,6 +8,28 @@
       "has": [
         {
           "type": "host",
+          "value": "jwordenasphaltpaving.com"
+        }
+      ],
+      "destination": "https://www.jwordenasphaltpaving.com/$1",
+      "permanent": true
+    },
+    {
+      "source": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.michiganasphaltpavingpros.net"
+        }
+      ],
+      "destination": "https://michiganasphaltpavingpros.net/$1",
+      "permanent": true
+    },
+    {
+      "source": "/(.*)",
+      "has": [
+        {
+          "type": "host",
           "value": "jworden.tech"
         }
       ],

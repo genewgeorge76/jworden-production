@@ -345,6 +345,21 @@ try {
   console.warn('[sitemap] Carolina state pages skipped:', e.message);
 }
 
+// atlantaasphaltpavingpros.com has 18 metro-Atlanta city pages and the
+// /big-chicken program page, built by build-brand-sites.mjs and listed in
+// brand-routes.generated.js. Until 2026-12-16 none of them were in the Atlanta
+// sitemap, so Google had only the six core pages to find. Same module, same
+// list, so the sitemap cannot advertise a page the brand build does not make.
+const ATLANTA_DOMAIN = 'atlantaasphaltpavingpros.com';
+let ATLANTA_PATHS = [];
+try {
+  const mod = await import(pathToFileURL(resolve(ROOT, 'src/data/georgiaCityPages.js')).href);
+  ATLANTA_PATHS = [...mod.georgiaCityPaths(), '/big-chicken'];
+  console.log(`[sitemap] ${ATLANTA_PATHS.length} Atlanta city pages`);
+} catch (e) {
+  console.warn('[sitemap] Atlanta city pages skipped:', e.message);
+}
+
 const TEXAS_DOMAIN = 'texaspavementgroup.com';
 let TEXAS_CITY_PATHS = [];
 try {
@@ -492,6 +507,13 @@ for (const domain of DOMAINS) {
     if (COUNTY_INDEXABLE_PATHS.length && domain === COUNTY_DOMAIN) {
       for (const path of COUNTY_INDEXABLE_PATHS) {
         urls.push({ loc: SITE + path, lastmod: today, changefreq: 'monthly', priority: '0.8' });
+      }
+    }
+
+    // Metro-Atlanta city pages, for the Atlanta brand only.
+    if (ATLANTA_PATHS.length && domain === ATLANTA_DOMAIN) {
+      for (const path of ATLANTA_PATHS) {
+        urls.push({ loc: SITE + path, lastmod: today, changefreq: 'monthly', priority: '0.85' });
       }
     }
 

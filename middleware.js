@@ -134,6 +134,34 @@ const BRAND_DIR_HOSTS = new Set(Object.keys(BRAND_ROUTES));
 // src/lib/businessInfo.canonical.js rather than a judgement about which name
 // reads better. Flipping it means changing SITE_URL, the sitemap host list and
 // this entry together; doing one alone points the site at itself.
+// Matched on the RAW host header, before canonicalHost() folds www/apex
+// together. Both of these answered with a full 200 duplicate of their site
+// (found live 2026-12-16): the bare jwordenasphaltpaving.com served the main
+// homepage with no canonical, and www.michiganasphaltpavingpros.net served the
+// Michigan homepage. Each is now a 301 to the one host that sitemaps and
+// canonical tags already name.
+const RAW_HOST_REDIRECTS = new Map([
+  ['jwordenasphaltpaving.com', 'https://www.jwordenasphaltpaving.com'],
+  ['www.michiganasphaltpavingpros.net', 'https://michiganasphaltpavingpros.net'],
+]);
+
+// Brands built by build-brand-sites.mjs into dist/brands/<host>/ that are NOT
+// in BRAND_ROUTES (so they keep their other routes, e.g. Richmond's county
+// pages). For these, five paths collide with files the SPA prerenders at the
+// deploy root, and Vercel serves the filesystem before vercel.json rewrites:
+// found live 2026-12-16, /residential, /services, /service-areas and /contact
+// on Richmond, Kansas City and Savannah were serving the VIRGINIA main-site
+// pages with canonicals pointing at www.jwordenasphaltpaving.com, so each
+// brand advertised URLs that told Google to index a different domain.
+// Rewriting these paths explicitly beats the filesystem, exactly as
+// BRAND_DIR_HOSTS does for Texas.
+const PROFILE_BRAND_HOSTS = new Set([
+  'richmondasphaltpaving.com',
+  'asphaltpavingkansascity.com',
+  'savannahasphaltpaving.com',
+]);
+const SHADOWED_BRAND_PATHS = new Set(['/commercial', '/residential', '/services', '/service-areas', '/contact']);
+
 const HOST_REDIRECTS = new Map([
   ['carolinapavementgroup.com', 'https://carolinablacktop.com'],
   ['nationalpavmentgroup.com', 'https://www.jwordenasphaltpaving.com'],
@@ -257,8 +285,18 @@ export const config = {
 export default function middleware(request) {
   try {
     const url = new URL(request.url);
-    const host = canonicalHost(request.headers.get('host') || url.hostname);
+    const rawHost = String(request.headers.get('host') || url.hostname).toLowerCase().split(':')[0];
+    const host = canonicalHost(rawHost);
     const pathname = url.pathname;
+
+    // Duplicate hosts that served a full 200 copy of a site (checked live
+    // 2026-12-16). vercel.json carries the same redirects for every path;
+    // this covers the page paths middleware sees, in case routing order
+    // ever puts middleware first.
+    const rawRedirect = RAW_HOST_REDIRECTS.get(rawHost);
+    if (rawRedirect) {
+      return Response.redirect(new URL(pathname + url.search, rawRedirect), 301);
+    }
 
     // Retired hosts go first, before any rewrite. A redirect that runs after
     // the homepage rewrite never runs at all for `/`, which is the one path
@@ -297,6 +335,13 @@ export default function middleware(request) {
     }
     if (pathname === '/sitemap.txt') {
       return rewrite(new URL(`/sitemaps/sitemap-${host}.txt`, request.url));
+    }
+
+    if (PROFILE_BRAND_HOSTS.has(host)) {
+      const clean = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+      if (SHADOWED_BRAND_PATHS.has(clean)) {
+        return rewrite(new URL(`/brands/${host}${clean}/index.html`, request.url));
+      }
     }
 
     // Brand-directory hosts are served out of /brands/<host>/. Their paths are
