@@ -154,11 +154,39 @@ function fixLocalOrigins(html) {
   return html.replace(/http:\/\/localhost:\d+/g, CANONICAL_ORIGIN)
 }
 
+// Exactly one canonical, and it names the page itself.
+//
+// Found live 2026-12-16: the shell's homepage canonical rode into every
+// prerendered route, and pages whose SEO comes from SchemaMarkup (react-helmet)
+// appended a second one instead of replacing it. /about, /contact, /services,
+// /quote and all 20 /service-areas/* pages shipped two canonicals, the first
+// naming the homepage; Google treats that as no usable canonical and tends to
+// fold the page into the homepage. /contact and /quote shipped only the
+// homepage one.
+//
+// Every route prerendered here comes from the main site's own sitemap, i.e. it
+// is a page we WANT indexed at its own URL, so the correct canonical is always
+// the route's own URL on the canonical origin. Doing it here, on the final
+// HTML, is independent of which component rendered the page.
+function enforceSelfCanonical(route, html) {
+  const href = route === '/' ? `${CANONICAL_ORIGIN}/` : `${CANONICAL_ORIGIN}${route.replace(/\/+$/, '')}`
+  let out = html.replace(/\s*<link\b[^>]*\brel=["']canonical["'][^>]*>/gi, '')
+  out = out.replace(/<\/title>/i, `</title>\n    <link rel="canonical" href="${href}" />`)
+  // Same duplication happens with the description: the shell's generic one
+  // first, the page's own (react-helmet, data-rh) second. Keep the page's own.
+  const descs = out.match(/<meta\b[^>]*\bname=["']description["'][^>]*>/gi) || []
+  if (descs.length > 1) {
+    const keep = descs.find((t) => /data-rh=/.test(t)) || descs[descs.length - 1]
+    for (const t of descs) if (t !== keep) out = out.replace(t, '')
+  }
+  return out
+}
+
 function savePage(route, html) {
   const routePath = route === '/' ? '/index.html' : `${route}/index.html`
   const outPath   = path.join(DIST_DIR, routePath)
   fs.mkdirSync(path.dirname(outPath), { recursive: true })
-  fs.writeFileSync(outPath, fixLocalOrigins(forceNonBlockingFonts(html)), 'utf-8')
+  fs.writeFileSync(outPath, enforceSelfCanonical(route, fixLocalOrigins(forceNonBlockingFonts(html))), 'utf-8')
 }
 
 async function renderWithRetry(browser, baseUrl, route) {
